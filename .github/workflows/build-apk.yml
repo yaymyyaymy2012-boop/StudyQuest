@@ -41,34 +41,47 @@ jobs:
       - name: Expo prebuild
         run: npx expo prebuild --platform android --no-install
 
-      - name: Fix Kotlin compatibility
+      - name: Set Kotlin version required by Compose compiler
         run: |
           python3 - <<'PY'
           from pathlib import Path
 
-          build_gradle = Path("android/build.gradle")
-          text = build_gradle.read_text()
+          android = Path("android")
+          gradle_files = [
+              path
+              for path in android.rglob("*")
+              if path.is_file()
+              and path.suffix in {".gradle", ".kts", ".properties"}
+          ]
 
-          text = text.replace(
-              'kotlinVersion = findProperty(\'android.kotlinVersion\') ?: "1.9.24"',
-              'kotlinVersion = findProperty(\'android.kotlinVersion\') ?: "1.9.25"',
-          )
-          text = text.replace(
-              "kotlinVersion = findProperty('android.kotlinVersion') ?: '1.9.24'",
-              "kotlinVersion = findProperty('android.kotlinVersion') ?: '1.9.25'",
-          )
+          for path in gradle_files:
+              text = path.read_text()
+              updated = text.replace("1.9.24", "1.9.25")
+              if updated != text:
+                  path.write_text(updated)
+                  print(f"Updated Kotlin version reference in {path}")
 
-          build_gradle.write_text(text)
-
-          gradle_properties = Path("android/gradle.properties")
-          lines = gradle_properties.read_text().splitlines()
+          properties = android / "gradle.properties"
+          lines = properties.read_text().splitlines()
           lines = [
-              line
-              for line in lines
+              line for line in lines
               if not line.startswith("android.kotlinVersion=")
           ]
           lines.append("android.kotlinVersion=1.9.25")
-          gradle_properties.write_text("\n".join(lines) + "\n")
+          properties.write_text("\n".join(lines) + "\n")
+
+          remaining = [
+              str(path)
+              for path in gradle_files
+              if "1.9.24" in path.read_text()
+          ]
+          if remaining:
+              raise SystemExit(
+                  "Kotlin 1.9.24 remains in generated Gradle files: "
+                  + ", ".join(remaining)
+              )
+
+          print("Kotlin Gradle configuration set to 1.9.25")
           PY
 
       - name: Make gradlew executable
