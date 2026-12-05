@@ -41,47 +41,25 @@ jobs:
       - name: Expo prebuild
         run: npx expo prebuild --platform android --no-install
 
-      - name: Set Kotlin version required by Compose compiler
+      - name: Align Kotlin and Compose compiler
         run: |
           python3 - <<'PY'
           from pathlib import Path
 
-          android = Path("android")
-          gradle_files = [
-              path
-              for path in android.rglob("*")
-              if path.is_file()
-              and path.suffix in {".gradle", ".kts", ".properties"}
-          ]
+          props = Path("android/gradle.properties")
+          lines = props.read_text().splitlines()
 
-          for path in gradle_files:
-              text = path.read_text()
-              updated = text.replace("1.9.24", "1.9.25")
-              if updated != text:
-                  path.write_text(updated)
-                  print(f"Updated Kotlin version reference in {path}")
-
-          properties = android / "gradle.properties"
-          lines = properties.read_text().splitlines()
           lines = [
-              line for line in lines
+              line
+              for line in lines
               if not line.startswith("android.kotlinVersion=")
+              and not line.startswith("android.composeCompilerPlugin=")
           ]
-          lines.append("android.kotlinVersion=1.9.25")
-          properties.write_text("\n".join(lines) + "\n")
 
-          remaining = [
-              str(path)
-              for path in gradle_files
-              if "1.9.24" in path.read_text()
-          ]
-          if remaining:
-              raise SystemExit(
-                  "Kotlin 1.9.24 remains in generated Gradle files: "
-                  + ", ".join(remaining)
-              )
+          lines.append("android.kotlinVersion=1.9.24")
+          lines.append("android.composeCompilerPlugin=1.5.14")
 
-          print("Kotlin Gradle configuration set to 1.9.25")
+          props.write_text("\n".join(lines) + "\n")
           PY
 
       - name: Make gradlew executable
