@@ -1,4 +1,4 @@
-﻿name: Build Android APK
+name: Build Android APK
 
 on:
   push:
@@ -40,6 +40,36 @@ jobs:
 
       - name: Expo prebuild
         run: npx expo prebuild --platform android --no-install
+
+      - name: Fix Kotlin compatibility
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+
+          build_gradle = Path("android/build.gradle")
+          text = build_gradle.read_text()
+
+          text = text.replace(
+              'kotlinVersion = findProperty(\'android.kotlinVersion\') ?: "1.9.24"',
+              'kotlinVersion = findProperty(\'android.kotlinVersion\') ?: "1.9.25"',
+          )
+          text = text.replace(
+              "kotlinVersion = findProperty('android.kotlinVersion') ?: '1.9.24'",
+              "kotlinVersion = findProperty('android.kotlinVersion') ?: '1.9.25'",
+          )
+
+          build_gradle.write_text(text)
+
+          gradle_properties = Path("android/gradle.properties")
+          lines = gradle_properties.read_text().splitlines()
+          lines = [
+              line
+              for line in lines
+              if not line.startswith("android.kotlinVersion=")
+          ]
+          lines.append("android.kotlinVersion=1.9.25")
+          gradle_properties.write_text("\n".join(lines) + "\n")
+          PY
 
       - name: Make gradlew executable
         run: chmod +x android/gradlew
